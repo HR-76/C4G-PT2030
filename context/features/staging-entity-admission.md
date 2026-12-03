@@ -170,7 +170,7 @@ Critérios de aceitação: os itens acima, verificados com um diário cifrado re
 
 A ordem continua obrigatória: papel no `worker.json` e API recriada **antes** do `GRANT`, senão a criação de entidades pára com `LOCAL_IDENTITY_UNEXPECTED_MEMBERSHIP` (o caso de 23/11). Passos em [deploy/staging/README.md](../../deploy/staging/README.md#retenção-do-chat-entidades-da-adesão). Uma entidade retirada da Central conta como falha diária até o ficheiro dela sair do diário. Backend 3640 aprovados, 9 ignorados, as mesmas 2 falhas alheias; 4 testes novos; lint aprovado.
 
-**Não provado:** nenhuma execução contra a Central e as bases reais do staging.
+**Ativada e medida na VPS a 25/11/2026** (release `fdbcd3f`): `admission --chat-retention` configurado, API pronta, `GRANT ROLE`, e uma execução manual com `CHAT_RETENTION_RUN_DONE`, 2 entidades da adesão, 0 falhas, 0 mensagens eliminadas (nenhuma candidatura fechada há 90 dias) e 0 linhas `C4G_ADMISSION_STEP_FAILED`. Timer `c4g-staging-chat-retention.timer` ativado no mesmo dia, com a primeira execução agendada para 26/11/2026 às 03:00; por confirmar o resultado dessa noite. **Não provado:** uma eliminação real, por não haver ainda chat com 90 dias.
 
 ## Limites e decisões
 

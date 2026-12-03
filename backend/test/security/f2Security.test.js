@@ -120,13 +120,18 @@ test("SEC-AC-01 frontend persists only approved recovery envelopes and UI marker
     path.join(frontendRoot,'pages/Organization/intentions.js'),path.join(frontendRoot,'pages/Opportunities/manualIntentions.js'),path.join(frontendRoot,'pages/Interests/intentions.js'),
     path.join(frontendRoot,'pages/Platform/euLegacyReview.js'),
     path.join(frontendRoot,'pages/Platform/euLegacyAcceptanceReview.js'),
-    // Scoped UI completion marker only; its persisted shape is exercised below.
-    path.join(frontendRoot,'pages/Applications/useNextStepCompletion.js'),
+    // Sign-in retry marker only: the time of the last automatic retry, under one constant key.
+    path.join(frontendRoot,'components/DirectLogin.jsx'),
     // Logout outcome marker only: { status, at }, ten-minute lifetime.
     path.join(frontendRoot,'api/logoutResult.js')]);
   const logoutResult = fs.readFileSync(path.join(frontendRoot,'api/logoutResult.js'),'utf8');
   assert.doesNotMatch(logoutResult, /access_token|refresh_token|id_token|csrfToken|sessionId|user|organization/i);
   assert.match(logoutResult, /JSON\.stringify\(\{ status, at: Date\.now\(\) \}\)/);
+  const directLogin = fs.readFileSync(path.join(frontendRoot,'components/DirectLogin.jsx'),'utf8');
+  assert.doesNotMatch(directLogin, /access_token|refresh_token|id_token|csrfToken|sessionId|Bearer/i);
+  assert.deepEqual(directLogin.match(/sessionStorage\.\w+\([^)]*\)/g), ['sessionStorage.getItem(EXPIRED_RETRY_KEY)', 'sessionStorage.setItem(EXPIRED_RETRY_KEY, String(now)'],
+    'one constant key holding a timestamp, nothing else');
+  for (const file of [...permittedStorageFiles]) assert.ok(fs.existsSync(file), `Approved storage consumer no longer exists: ${path.relative(frontendRoot, file)}`);
   for (const file of executableFiles.filter(file => !permittedStorageFiles.has(file))) {
     assert.doesNotMatch(fs.readFileSync(file, 'utf8'), /sessionStorage/, `Unapproved storage consumer: ${path.relative(frontendRoot, file)}`);
   }
@@ -163,37 +168,6 @@ test("SEC-AC-01 frontend persists only approved recovery envelopes and UI marker
   const authContext = fs.readFileSync(path.join(frontendRoot, "contexts/AuthContext.jsx"), "utf8");
   assert.match(authContext, /LOGOUT_INCOMPLETE/);
   assert.match(authContext, /error\.response\.data\.redirectUrl/);
-});
-
-test('SEC-AC-01 next-step storage contains only a scoped constant UI marker', () => {
-  const source = fs.readFileSync(path.resolve(__dirname, '../../../frontend/src/pages/Applications/useNextStepCompletion.js'), 'utf8');
-  assert.doesNotMatch(source, /access_token|refresh_token|id_token|csrfToken|sessionId|authorization|Bearer/i);
-  const entries = new Map();
-  let state = null;
-  // Run the actual hook with only React state and tab storage supplied. No browser or API authority is available.
-  const hook = require('node:vm').runInNewContext(source
-    .replace(/^import \{ useState \} from 'react'\r?$/m, '')
-    .replace('export default function useNextStepCompletion', 'function useNextStepCompletion') + '\nuseNextStepCompletion', {
-    useState: () => [state, value => { state = value; }],
-    sessionStorage: { getItem: key => entries.get(key), setItem: (key, value) => entries.set(key, value) }
-  });
-  const scope = ['synthetic-user', 'synthetic-organization', 'synthetic-application', 'PREPARATION', '2026-11-14'];
-  const key = JSON.stringify(['application-next-step', ...scope]);
-  assert.equal(hook(...scope).completed, false);
-  hook(...scope).complete('edit');
-  assert.equal(entries.size, 0, 'unrelated work does not persist a marker');
-  hook(...scope).complete('documents');
-  assert.deepEqual([...entries], [[key, 'completed']], 'no payload, token, credential or authority is persisted');
-  state = null; // New component instance reads the same tab marker.
-  assert.equal(hook(...scope).completed, true);
-  for (let index = 0; index < scope.length; index++) {
-    const other = [...scope]; other[index] = 'different';
-    assert.equal(hook(...other).completed, false, `completion must remain bound to scope field ${index}`);
-  }
-  for (const value of ['true', '{}', JSON.stringify({ completed: true, role: 'C4G_ADMIN' })]) {
-    entries.set(key, value);
-    assert.equal(hook(...scope).completed, false, 'structured or truthy storage cannot substitute the literal marker');
-  }
 });
 
 test("SEC-AC-02 OIDC adapter delegates state, nonce, PKCE and recent-auth checks to openid-client", async () => {

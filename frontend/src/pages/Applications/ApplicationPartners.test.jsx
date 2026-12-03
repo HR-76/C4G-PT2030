@@ -74,7 +74,8 @@ it('applies existing server field limits and stops adding people at fifty',async
  expect(screen.getAllByLabelText('Nome *',{exact:true})).toHaveLength(50)
  fireEvent.click(screen.getAllByRole('button',{name:'Remover pessoa'})[0])
  expect(screen.getByRole('button',{name:'Adicionar pessoa'}).disabled).toBe(false)
-})
+// Fifty person rows are slow to render when the whole suite runs in parallel: the default five seconds are not enough.
+},20000)
 it('edits the complete recovered UBI card while preserving person identity and other fields',async()=>{
  const partner={id:'p',entity_name:'Instituto',country:'Portugal',research_area_interest:'Investigação',responsible_person:'Maria',contact:'210000000',email:'geral@example.org',people:[{id:'person-1',name:'Ana',role:'INVESTIGADOR',research_area:'Saúde',contact:'220000000',email:'ana@example.org'}]}
  api.partnersGet.mockResolvedValue({data:{items:[partner],revision:3,canEdit:true,total:1}})
