@@ -2,6 +2,8 @@
 
 Preparado para execução num computador de ensaio com Docker Engine Linux local e Docker Compose v2 compatível. Não instala Docker nem usa SSH, contexto remoto, staging ou a VPS de produção. A máquina de preparação atual não tem Docker disponível; não há resultado de construção, `compose config` ou execução de contentores para declarar como aprovado.
 
+Decisão do utilizador de 03/12/2026: a fase A corre na VPS, no Docker local dessa máquina, por ser a única com Docker. O executor mantém o isolamento descrito abaixo (projeto de nome único, rede interna, sem portas, limpeza só do que criou) e não toca nos projetos do staging. A fase B não se ensaia ao lado: os ficheiros de `deploy/production` têm os caminhos de produção fixos, por isso a primeira montagem, ainda vazia, é tratada como descartável até a cópia e o teste de restauro passarem ([contrato](../../../context/features/production-package-december-update.md)).
+
 ## Fase A — imagem candidata e PostgreSQL reais
 
 O executor `run.cjs` cria um projeto com UUID próprio, rede interna e três volumes exclusivamente seus. Nenhuma porta é publicada. A password PostgreSQL é aleatória, criada dentro do volume privado, usada apenas no cluster sintético e eliminada com os volumes no fim. Não há binds de diretórios do host nem acesso ao socket Docker nos contentores.

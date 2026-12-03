@@ -1,0 +1,11 @@
+[Unit]
+Description=C4G producao: teste de restauro da ultima copia (PostgreSQL descartavel)
+Wants=docker.service
+After=docker.service
+
+[Service]
+Type=oneshot
+EnvironmentFile=/srv/c4g-production/backup/backup.conf
+ExecStart=/bin/bash /srv/c4g-production/backup/bin/restore-test.sh
+TimeoutStartSec=1h
+Nice=10

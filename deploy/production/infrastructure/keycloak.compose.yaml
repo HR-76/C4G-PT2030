@@ -1,0 +1,65 @@
+name: c4g-production-keycloak
+
+# Production Keycloak with its own database. Never executed with Docker yet (rehearsal pending).
+# Creates the identity network that the application compose joins as external.
+services:
+  keycloak-db:
+    image: ${C4G_PRODUCTION_KEYCLOAK_DB_IMAGE:?immutable PostgreSQL 17 image digest required}
+    restart: unless-stopped
+    env_file:
+      # POSTGRES_DB, POSTGRES_USER and POSTGRES_PASSWORD of the Keycloak database only.
+      - path: /srv/c4g-production/keycloak/keycloak-db.env
+        format: raw
+    volumes: [store:/var/lib/postgresql/data]
+    networks:
+      store: {}
+    mem_limit: 512m
+    pids_limit: 256
+    stop_grace_period: 60s
+    healthcheck:
+      test: [CMD-SHELL, 'pg_isready -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    logging: &logging
+      driver: json-file
+      options: {max-size: "10m", max-file: "5"}
+
+  keycloak:
+    image: ${C4G_PRODUCTION_KEYCLOAK_IMAGE:?immutable Keycloak 26.8.0 image digest required}
+    restart: unless-stopped
+    command: [start]
+    depends_on:
+      keycloak-db: {condition: service_healthy}
+    env_file:
+      # KC_DB, KC_DB_URL, KC_DB_USERNAME, KC_DB_PASSWORD, KC_HOSTNAME, KC_HTTP_ENABLED, KC_PROXY_HEADERS and the bootstrap administrator.
+      - path: /srv/c4g-production/keycloak/keycloak.env
+        format: raw
+    # Loopback only: the host proxy forwards the realm and its resources, never the administration console.
+    ports: ["127.0.0.1:8190:8080"]
+    volumes:
+      - /srv/c4g-production/keycloak/c4g-activation.properties:/opt/keycloak/conf/c4g-activation.properties:ro
+      - /srv/c4g-production/keycloak/providers/c4g-manual-activation.jar:/opt/keycloak/providers/c4g-manual-activation.jar:ro
+      - /srv/c4g-production/keycloak/providers/c4g-email-templates.jar:/opt/keycloak/providers/c4g-email-templates.jar:ro
+      # Must contain both folders, login and account, copied from dev/keycloak/themes/c4g of the release.
+      - /srv/c4g-production/keycloak/themes/c4g:/opt/keycloak/themes/c4g:ro
+    networks:
+      store: {}
+      identity:
+        aliases: [c4g-production-keycloak]
+    mem_limit: 2g
+    pids_limit: 512
+    stop_grace_period: 60s
+    logging: *logging
+
+volumes:
+  store:
+    name: c4g-production-keycloak-db
+networks:
+  # Database traffic only; no route out.
+  store:
+    name: c4g-production-keycloak-store
+    internal: true
+  identity:
+    name: c4g-production-identity

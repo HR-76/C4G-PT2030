@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Teste de restauro: descarrega a última cópia de cada base do R2, decifra e restaura num PostgreSQL 18 descartável
-# (contentor sem rede, removido no fim). Não toca nas bases do staging. Código diferente de zero em qualquer falha.
+# Teste de restauro: descarrega a última cópia de cada base do R2, decifra e restaura num PostgreSQL descartável
+# (contentor sem rede, removido no fim). Não toca nas bases do ambiente. Ambiente: variáveis C4G_BACKUP_* (common.sh). Código diferente de zero em qualquer falha.
 # Contrato: context/features/staging-backups.md · Operação: context/runbooks/staging-backups.md
 set -uo pipefail
 umask 077
@@ -15,7 +15,7 @@ fail=0
 sql() { docker exec "$NAME" psql -U postgres -v ON_ERROR_STOP=1 -Atq "$@"; }
 
 log "start-throwaway-postgres"
-docker run -d --name "$NAME" --network none -e POSTGRES_PASSWORD="$(openssl rand -hex 16)" postgres:18 >/dev/null || { echo "RESTORE_CONTAINER_FAILED"; exit 1; }
+docker run -d --name "$NAME" --network none -e POSTGRES_PASSWORD="$(openssl rand -hex 16)" "$RESTORE_IMAGE" >/dev/null || { echo "RESTORE_CONTAINER_FAILED"; exit 1; }
 ready=0
 for _ in $(seq 1 45); do docker exec "$NAME" pg_isready -U postgres >/dev/null 2>&1 && { ready=1; break; }; sleep 2; done
 [ "$ready" = 1 ] || { echo "RESTORE_POSTGRES_NOT_READY"; exit 1; }
@@ -40,7 +40,7 @@ for db in "${DATABASES[@]}"; do
     sql -c "DROP DATABASE IF EXISTS restore_check WITH (FORCE)" >/dev/null 2>&1; continue
   fi
 
-  events=$(sql -d restore_check -c "$EVENTS_SQL")
+  events=$(audit_events sql -d restore_check)
   tables=$(sql -d restore_check -c "$TABLES_SQL")
   want_events=$(sql -c "select (pg_read_file('/tmp/$db.json')::jsonb->>'auditEvents')::bigint")
   want_tables=$(sql -c "select (pg_read_file('/tmp/$db.json')::jsonb->>'tables')::int")

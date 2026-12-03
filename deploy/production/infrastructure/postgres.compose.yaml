@@ -1,0 +1,45 @@
+name: c4g-production-postgres
+
+# Production PostgreSQL: own project, volume, network and credentials. Never executed with Docker yet (rehearsal pending).
+# Creates the data network that the application compose joins as external. No published port.
+services:
+  db:
+    image: ${C4G_PRODUCTION_POSTGRES_IMAGE:?immutable PostgreSQL 18 image digest required}
+    restart: unless-stopped
+    # TLS is mandatory at start-up: without the mounted certificate and key the server does not start.
+    command: [postgres, -c, timezone=UTC, -c, shared_buffers=1GB, -c, max_connections=150, -c, ssl=on, -c, ssl_cert_file=/certs/server.pem, -c, ssl_key_file=/certs/server.key]
+    env_file:
+      # POSTGRES_PASSWORD only (superuser of the instance). Never loaded by the application services.
+      - path: /srv/c4g-production/postgres/postgres.env
+        format: raw
+    # Same initialisation as the rehearsed staging instance (measured there on 03/12/2026): UTF-8 with the ICU "und" collation.
+    environment:
+      TZ: UTC
+      POSTGRES_INITDB_ARGS: --encoding=UTF8 --locale-provider=icu --icu-locale=und
+    volumes:
+      - /srv/c4g-production/postgres/certs:/certs:ro
+      # PostgreSQL 18 images keep the data under /var/lib/postgresql/<major>.
+      - data:/var/lib/postgresql
+    networks:
+      data:
+        aliases: [c4g-production-postgres]
+    shm_size: 256m
+    mem_limit: 4g
+    pids_limit: 512
+    stop_grace_period: 120s
+    healthcheck:
+      test: [CMD-SHELL, pg_isready -U postgres -d postgres]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
+    logging:
+      driver: json-file
+      options: {max-size: "10m", max-file: "5"}
+
+volumes:
+  data:
+    name: c4g-production-postgres-data
+networks:
+  data:
+    name: c4g-production-data

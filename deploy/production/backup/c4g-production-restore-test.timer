@@ -1,0 +1,10 @@
+[Unit]
+Description=C4G producao: teste de restauro semanal (domingo 04:30 UTC)
+
+[Timer]
+OnCalendar=Sun *-*-* 04:30:00 UTC
+Persistent=true
+Unit=c4g-production-restore-test.service
+
+[Install]
+WantedBy=timers.target

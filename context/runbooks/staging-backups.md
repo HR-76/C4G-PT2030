@@ -4,6 +4,8 @@ Contrato: [staging-backups](../features/staging-backups.md). Tudo corre na VPS, 
 
 Pressupostos: R2 e imagem da API já ligados (runbook «Armazenamento privado» do `deploy/staging/README.md`); a imagem tem de conter `scripts/staging/r2Backup.js`, ou seja, ser construída de um commit que inclua esta feature.
 
+Desde 03/12/2026 os três scripts servem também a produção, por variáveis `C4G_BACKUP_*` ([contrato](../features/production-package-december-update.md), fase C). No staging nenhuma está definida e as unidades não mudam: os valores por omissão são os deste runbook. Depois de atualizar o checkout com essa alteração, correr uma cópia manual (passo 3) antes de confiar na execução da noite.
+
 ## 1. Código e imagem
 
 ```bash

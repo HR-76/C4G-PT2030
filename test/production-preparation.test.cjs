@@ -127,6 +127,61 @@ test('profiles preserve manual/PT2030 and PDF while explicitly keeping unsupport
  assert.match(read('api.env.example'),/NOT RUNNABLE/);
 });
 
+test('decisions of 03/12/2026: portugal2030.pt collection with summary, no entity admission, documented gaps',()=>{
+ const values=env('api.env.example');
+ assert.equal(values.OPPORTUNITY_COMPLEMENT_COLLECTION,'facts-and-summary');
+ // The real service accepts the configured mode (an unknown value refuses to start).
+ require('../backend/src/opportunities/complementService').createOpportunityComplementService({centralPool:{connect(){}},collectionMode:values.OPPORTUNITY_COMPLEMENT_COLLECTION});
+ assert.equal(values.ENTITY_ADMISSION_RUNTIME,undefined);
+ // Backups page: the real loader accepts the model and reads only the production folder.
+ assert.equal(values.PLATFORM_BACKUPS_RUNTIME,'r2');
+ assert.equal(require('../backend/src/backups/r2Backups').loadBackupConfiguration(values).prefix,'backups/production/');
+ const readme=read('README.md');
+ assert.match(readme,/themes\/c4g\/login/);assert.match(readme,/themes\/c4g\/account/);
+ for(const gap of [/cópias de segurança/i,/retenção do chat/i,/PostgreSQL, Keycloak/])assert.match(readme,gap);
+});
+
+test('production infrastructure: own PostgreSQL and Keycloak, no staging, nothing public',()=>{
+ const yaml=require('../backend/node_modules/yaml'),infra=name=>read(`infrastructure/${name}`);
+ const pg=yaml.parse(infra('postgres.compose.yaml')),kc=yaml.parse(infra('keycloak.compose.yaml'));
+ assert.equal(pg.name,'c4g-production-postgres');assert.equal(kc.name,'c4g-production-keycloak');
+ for(const name of ['postgres.compose.yaml','keycloak.compose.yaml','Caddyfile.example','infrastructure.env.example','README.md'])
+  assert.doesNotMatch(infra(name),/c4g-staging|\/srv\/c4g-staging|-teste\.c4g\.ai|:8500|:8180|docker\.sock|network_mode:\s*host/,name);
+ for(const service of [...Object.values(pg.services),...Object.values(kc.services)]){
+  assert.match(service.image,/^\$\{C4G_PRODUCTION_[A-Z_]+_IMAGE:\?/,'no mutable image fallback');
+  assert.ok(service.mem_limit);assert.ok(service.pids_limit);assert.equal(service.restart,'unless-stopped');
+  for(const file of service.env_file||[]){assert.match(file.path,/^\/srv\/c4g-production\//);assert.equal(file.format,'raw');}
+  assert.equal(service.environment?.POSTGRES_PASSWORD,undefined);assert.equal(service.environment?.KC_DB_PASSWORD,undefined);
+ }
+ // The application compose expects these networks and host names.
+ assert.equal(pg.networks.data.name,compose.networks.data.name);assert.equal(pg.networks.data.external,undefined);
+ assert.equal(kc.networks.identity.name,compose.networks.identity.name);assert.equal(kc.networks.identity.external,undefined);
+ const db=pg.services.db;
+ assert.deepEqual(db.networks.data.aliases,['c4g-production-postgres']);assert.equal(db.ports,undefined);
+ assert.equal(new URL(env('api.env.example').CENTRAL_DATABASE_URL).hostname,'c4g-production-postgres');
+ for(const flag of ['ssl=on','ssl_cert_file=/certs/server.pem','ssl_key_file=/certs/server.key','timezone=UTC'])assert.ok(db.command.includes(flag),flag);
+ assert.ok(db.volumes.includes('/srv/c4g-production/postgres/certs:/certs:ro'));
+ assert.equal(db.environment.POSTGRES_INITDB_ARGS,'--encoding=UTF8 --locale-provider=icu --icu-locale=und');
+ const keycloak=kc.services.keycloak,store=kc.services['keycloak-db'];
+ assert.deepEqual(keycloak.ports,['127.0.0.1:8190:8080']);assert.equal(store.ports,undefined);
+ assert.deepEqual(keycloak.networks.identity.aliases,['c4g-production-keycloak']);
+ assert.equal(new URL(JSON.parse(read('runtime.config.example.json')).identity.adminOrigin).host,'c4g-production-keycloak:8080');
+ assert.deepEqual(Object.keys(store.networks),['store']);assert.equal(kc.networks.store.internal,true);
+ assert.deepEqual(keycloak.command,['start']);
+ for(const target of ['/opt/keycloak/themes/c4g:ro','/opt/keycloak/conf/c4g-activation.properties:ro','/opt/keycloak/providers/c4g-manual-activation.jar:ro','/opt/keycloak/providers/c4g-email-templates.jar:ro'])
+  assert.ok(keycloak.volumes.some(volume=>volume.startsWith('/srv/c4g-production/keycloak/')&&volume.endsWith(`:${target}`)),target);
+ assert.equal(keycloak.volumes.length,4);
+ const images=env('infrastructure/infrastructure.env.example');
+ assert.deepEqual(Object.keys(images).sort(),['C4G_PRODUCTION_KEYCLOAK_DB_IMAGE','C4G_PRODUCTION_KEYCLOAK_IMAGE','C4G_PRODUCTION_POSTGRES_IMAGE']);
+ assert.ok(Object.values(images).every(value=>value===''));
+ const caddy=infra('Caddyfile.example');
+ for(const expected of [/^gcni\.c4g\.ai \{/m,/^login\.c4g\.ai \{/m,/reverse_proxy 127\.0\.0\.1:8600/,/reverse_proxy 127\.0\.0\.1:8190/,/frame-ancestors 'none'/,/X-Frame-Options "DENY"/,/Referrer-Policy/,/X-Content-Type-Options "nosniff"/,/\/srv\/c4g-production-web\/releases\//])assert.match(caddy,expected);
+ // Only the realm and its static resources are proxied: no administration console, no master realm.
+ assert.doesNotMatch(caddy,/\/admin|realms\/master/);
+ const runbook=infra('README.md');
+ for(const expected of [/themes\/c4g\/login/,/themes\/c4g\/account/,/server\.key/,/8190/,/nunca foi executad/i])assert.match(runbook,expected);
+});
+
 test('unfilled password sample is refused by the real installer before any mutation',async()=>{
  const installer=require('../backend/scripts/installProductionCentral');
  const passwords=JSON.parse(read('central-logins.json.example'));

@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
-# Cópia diária das bases do staging para o R2 (pasta backups/staging/). Corre como root, via systemd.
+# Cópia diária das bases para o R2 (staging: pasta backups/staging/). Corre como root, via systemd.
+# O ambiente vem das variáveis C4G_BACKUP_* (ver common.sh); sem elas é o staging.
 # Contrato: context/features/staging-backups.md · Operação: context/runbooks/staging-backups.md
 set -euo pipefail
 umask 077
 source "$(dirname "$0")/common.sh"
 
-exec 9>/var/lock/c4g-staging-backup.lock
+exec 9>"$LOCK_DIR/$BACKUP_NAME-backup.lock"
 flock -n 9 || { echo "BACKUP_ALREADY_RUNNING"; exit 0; }
 
 require_ready
@@ -15,8 +16,10 @@ trap 'rm -rf "$WORK"/*' EXIT
 for db in "${DATABASES[@]}"; do
   log "dump:$db"
   # Manifesto: contagens e papéis (só nomes) no momento da cópia, para o teste de restauro.
-  docker exec "$PG_CONTAINER" psql -U postgres -d "$db" -Atc "select json_build_object('database',current_database(),'serverVersion',current_setting('server_version_num'),'auditEvents',($EVENTS_SQL),'tables',($TABLES_SQL),'roles',(select coalesce(json_agg(rolname order by rolname),'[]'::json) from pg_roles where rolname like 'c4g\_%'))" > "$WORK/$db.json"
-  docker exec "$PG_CONTAINER" pg_dump -U postgres -Fc "$db" > "$WORK/$db.dump"
+  events=$(audit_events db_psql "$db")
+  [[ "$events" =~ ^[0-9]+$ ]] || { echo "BACKUP_MANIFEST_FAILED $db"; exit 1; }
+  db_psql "$db" -Atc "select json_build_object('database',current_database(),'serverVersion',current_setting('server_version_num'),'auditEvents',$events::bigint,'tables',($TABLES_SQL),'roles',(select coalesce(json_agg(rolname order by rolname),'[]'::json) from pg_roles where rolname like 'c4g\_%'))" > "$WORK/$db.json"
+  db_dump "$db" > "$WORK/$db.dump"
   [ -s "$WORK/$db.dump" ] || { echo "BACKUP_DUMP_EMPTY $db"; exit 1; }
   encrypt "$WORK/$db.dump" "$WORK/$db.dump.enc"
   rm -f "$WORK/$db.dump"

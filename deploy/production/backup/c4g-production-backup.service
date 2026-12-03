@@ -1,0 +1,11 @@
+[Unit]
+Description=C4G producao: copia das bases para o R2 (cifrada)
+Wants=docker.service
+After=docker.service
+
+[Service]
+Type=oneshot
+EnvironmentFile=/srv/c4g-production/backup/backup.conf
+ExecStart=/bin/bash /srv/c4g-production/backup/bin/backup.sh
+TimeoutStartSec=1h
+Nice=10

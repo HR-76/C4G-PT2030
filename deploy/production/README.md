@@ -12,6 +12,21 @@ Pacote candidato, sem execução remota. Aplicação: `https://gcni.c4g.ai`; ide
 
 O compose cobre a aplicação, bootstrap, upgrades, retenção e worker de email de faturação. O job `bootstrap` instala Central058, tenant041, perfis limitados, diretório F4 e primeiro administrador; não cria a instância PostgreSQL, Keycloak, conta OIDC inicial, proxy ou backups. Esses serviços e a conta verificada são pré-requisitos. Os modelos `*.example` contêm placeholders e não constituem uma configuração final autorizada para clientes.
 
+## O que este pacote ainda não cobre (levantamento de 03/12/2026)
+
+[Contrato e fases](../../context/features/production-package-december-update.md). Decisões de entrada: [fase 0](../../context/decisions/2026-12-03-production-phase-0.md).
+
+- **PostgreSQL, Keycloak, proxy, redes e frontend.** Preparados em [infrastructure/](infrastructure/README.md) a 03/12/2026, a partir do que o staging usa na VPS. Nunca executados com Docker.
+- **Cópias de segurança.** Preparadas em [backup/](backup/README.md) a 03/12/2026: os scripts do staging passaram a servir os dois ambientes. Só exercitadas com Docker e R2 simulados. A perda máxima decidida é de 24 horas, por isso a cópia diária é condição de entrada.
+- **Retenção do chat.** O job `retention` trata só o histórico de e-mail. Não há job nem login para a retenção do chat.
+- **Adesão de entidades.** Fora do pacote por decisão: a produção arranca com uma entidade.
+
+### Tema do Keycloak
+
+O instalador seleciona o tema `c4g` no realm para o login e para a consola da conta. Os ficheiros não vão na imagem: o Keycloak de produção tem de montar, só para leitura, as duas pastas do repositório, `dev/keycloak/themes/c4g/login` e `dev/keycloak/themes/c4g/account`, em `/opt/keycloak/themes/c4g`. Sem a pasta `account` a consola da conta aparece com a marca do Keycloak (aconteceu no staging até 03/12/2026). Verificação sem sessão: `/realms/<realm>/account/` refere `c4g-account.css` e o ficheiro responde 200.
+
+A recolha de portugal2030.pt está ligada no modelo (`OPPORTUNITY_COMPLEMENT_COLLECTION=facts-and-summary`): a API precisa de saída HTTPS para esse site.
+
 ## Percurso inicial e configuração
 
 O perfil `bootstrap` é separado de `release`: nenhum arranque da API aplica migrações automaticamente. A primeira instalação usa `compose.bootstrap.yaml`, que contém apenas o job e não depende dos ficheiros de runtime que ainda vai gerar. O mesmo job existe no compose principal, com equivalência validada por teste. O comando por omissão apenas apresenta o plano. Preparar previamente os ficheiros privados `bootstrap.env`, `bootstrap.config.json`, `bootstrap.credentials.json`, `runtime.config.json` e `runtime.credentials.json` na revisão de configuração. Criar `bootstrap-output` privado e gravável pelo UID/GID1000 da imagem; os outros inputs ficam apenas para leitura. Nunca conceder permissões globais para contornar um erro de UID.
