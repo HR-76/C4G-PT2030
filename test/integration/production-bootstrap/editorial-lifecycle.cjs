@@ -56,7 +56,9 @@ async function run({central,tenant,config,credentials,connection,check}){
    assert.equal((await projection.anonymize(request)).anonymized,true);assert.equal((await projection.anonymize(request)).anonymized,true);
    const person=(await tenant.query('SELECT name,email,active FROM organizational_scope.person WHERE organization_id=$1 AND person_id=$2',[invited.organizationId,invited.membershipId])).rows[0];
    assert.deepEqual(person,{name:'Utilizador eliminado',email:'',active:false});
-   await assert.rejects(projection.anonymize({...request,organizationId:otherOrg}),/PROJECTION_DELETION_UNCONFIRMED/);
+   // Since entity admission an entity outside this projection's bindings has its own code (the runtime turns it into
+   // PROJECTION_DELETION_UNCONFIRMED when no other process holds that entity). Still refused before anything is opened.
+   await assert.rejects(projection.anonymize({...request,organizationId:otherOrg}),error=>error.code==='PROJECTION_DELETION_TENANT_UNKNOWN');
   });
   await check('minimal selectors and extra capability grants are refused by production lifecycle validators',async()=>{
    const minimal=createDeletionProjection({...options,tenantApiProfile:'minimal-v1'});
