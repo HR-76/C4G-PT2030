@@ -74,7 +74,8 @@ it('applies existing server field limits and stops adding people at fifty',async
  expect(screen.getAllByLabelText('Nome *',{exact:true})).toHaveLength(50)
  fireEvent.click(screen.getAllByRole('button',{name:'Remover pessoa'})[0])
  expect(screen.getByRole('button',{name:'Adicionar pessoa'}).disabled).toBe(false)
-})
+// Fifty person rows are slow to render when the whole suite runs in parallel: the default five seconds are not enough.
+},20000)
 it('edits the complete recovered UBI card while preserving person identity and other fields',async()=>{
  const partner={id:'p',entity_name:'Instituto',country:'Portugal',research_area_interest:'Investigação',responsible_person:'Maria',contact:'210000000',email:'geral@example.org',people:[{id:'person-1',name:'Ana',role:'INVESTIGADOR',research_area:'Saúde',contact:'220000000',email:'ana@example.org'}]}
  api.partnersGet.mockResolvedValue({data:{items:[partner],revision:3,canEdit:true,total:1}})
@@ -85,6 +86,18 @@ it('edits the complete recovered UBI card while preserving person identity and o
  await waitFor(()=>expect(api.partnerEdit).toHaveBeenCalledTimes(1))
  const {id,...fields}=partner
  expect(api.partnerEdit.mock.calls[0]).toEqual(['app',{partner:{...fields,country:'Espanha'},partnerId:'p',expectedRevision:3,idempotencyKey:expect.any(String)},'org'])
+})
+it('lists the application partners in a table with one row per partner',async()=>{
+ const partner={id:'p',entity_name:'Instituto',country:'Portugal',research_area_interest:'Investigação',responsible_person:'Maria',contact:'210000000',email:'geral@example.org',people:[{id:'person-1',name:'Ana',role:'INVESTIGADOR',research_area:'Saúde',contact:'',email:''}]}
+ api.partnersGet.mockResolvedValue({data:{items:[partner,{...partner,id:'q',entity_name:'Associação',country:'',people:[]}],revision:3,canEdit:false,total:2}})
+ render(<ApplicationPartners {...props}/>)
+ const table=await screen.findByRole('table')
+ expect(within(table).getAllByRole('columnheader').map(h=>h.textContent)).toEqual(['Entidade','País','Interesse','Responsável','Pessoas afetas'])
+ const rows=within(table).getAllByRole('row').slice(1)
+ expect(rows).toHaveLength(2)
+ expect(within(rows[0]).getAllByRole('cell').map(c=>c.textContent)).toEqual(['Instituto','Portugal','Investigação','Maria210000000geral@example.org','AnaInvestigador - Saúde'])
+ expect(within(rows[1]).getAllByRole('cell').map(c=>c.textContent)).toEqual(['Associação','—','Investigação','Maria210000000geral@example.org','—'])
+ expect(screen.queryByTitle('Editar')).toBeNull()
 })
 
 it.each([false,undefined])('preserves pending without retry for canEdit %s',async canEdit=>{

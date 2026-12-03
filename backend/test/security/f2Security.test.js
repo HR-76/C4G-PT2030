@@ -97,7 +97,7 @@ test("SEC-AC-01 creates only server-side application state after a validated PKC
   }
 });
 
-test("SEC-AC-01 frontend persists only the approved editorial recovery envelope, never authentication", async () => {
+test("SEC-AC-01 frontend persists only approved recovery envelopes and UI markers, never authentication", async () => {
   const frontendRoot = path.resolve(__dirname, "../../../frontend/src");
   const files = [];
   const visit = directory => {
@@ -113,20 +113,28 @@ test("SEC-AC-01 frontend persists only the approved editorial recovery envelope,
   const source = executableFiles.map(file => fs.readFileSync(file, "utf8")).join("\n");
   assert.doesNotMatch(source, /localStorage/);
   const envelopePath = path.join(frontendRoot, 'pages/Editorial/intentions.js');
-  const intentionFiles = new Set([envelopePath,path.join(frontendRoot,'pages/Prequalification/intentions.js'),path.join(frontendRoot,'pages/Pq1/intentions.js'),path.join(frontendRoot,'pages/OpportunityCriteria/intentions.js'),
+  const permittedStorageFiles = new Set([envelopePath,path.join(frontendRoot,'pages/Prequalification/intentions.js'),path.join(frontendRoot,'pages/Pq1/intentions.js'),path.join(frontendRoot,'pages/OpportunityCriteria/intentions.js'),
     path.join(frontendRoot,'pages/Applications/intentions.js'),path.join(frontendRoot,'pages/Applications/PrivateApplications.jsx'),path.join(frontendRoot,'pages/Applications/ApplicationBrowse.jsx'),
     path.join(frontendRoot,'pages/Applications/ApplicationWork.jsx'),path.join(frontendRoot,'pages/Applications/ApplicationPartners.jsx'),
     path.join(frontendRoot,'pages/Applications/ApplicationDocumentsReview.jsx'),path.join(frontendRoot,'pages/Organization/OrganizationProfile.jsx'),
     path.join(frontendRoot,'pages/Organization/intentions.js'),path.join(frontendRoot,'pages/Opportunities/manualIntentions.js'),path.join(frontendRoot,'pages/Interests/intentions.js'),
     path.join(frontendRoot,'pages/Platform/euLegacyReview.js'),
     path.join(frontendRoot,'pages/Platform/euLegacyAcceptanceReview.js'),
+    // Sign-in retry marker only: the time of the last automatic retry, under one constant key.
+    path.join(frontendRoot,'components/DirectLogin.jsx'),
     // Logout outcome marker only: { status, at }, ten-minute lifetime.
     path.join(frontendRoot,'api/logoutResult.js')]);
   const logoutResult = fs.readFileSync(path.join(frontendRoot,'api/logoutResult.js'),'utf8');
   assert.doesNotMatch(logoutResult, /access_token|refresh_token|id_token|csrfToken|sessionId|user|organization/i);
   assert.match(logoutResult, /JSON\.stringify\(\{ status, at: Date\.now\(\) \}\)/);
-  const applicationSource = files.filter(file => !intentionFiles.has(file) && !/\.test\.(js|jsx)$/.test(file)).map(file => fs.readFileSync(file, 'utf8')).join('\n');
-  assert.doesNotMatch(applicationSource, /sessionStorage/);
+  const directLogin = fs.readFileSync(path.join(frontendRoot,'components/DirectLogin.jsx'),'utf8');
+  assert.doesNotMatch(directLogin, /access_token|refresh_token|id_token|csrfToken|sessionId|Bearer/i);
+  assert.deepEqual(directLogin.match(/sessionStorage\.\w+\([^)]*\)/g), ['sessionStorage.getItem(EXPIRED_RETRY_KEY)', 'sessionStorage.setItem(EXPIRED_RETRY_KEY, String(now)'],
+    'one constant key holding a timestamp, nothing else');
+  for (const file of [...permittedStorageFiles]) assert.ok(fs.existsSync(file), `Approved storage consumer no longer exists: ${path.relative(frontendRoot, file)}`);
+  for (const file of executableFiles.filter(file => !permittedStorageFiles.has(file))) {
+    assert.doesNotMatch(fs.readFileSync(file, 'utf8'), /sessionStorage/, `Unapproved storage consumer: ${path.relative(frontendRoot, file)}`);
+  }
   const acceptanceRecovery = fs.readFileSync(path.join(frontendRoot,'pages/Platform/euLegacyAcceptanceReview.js'),'utf8');
   assert.doesNotMatch(acceptanceRecovery, /access_token|refresh_token|id_token|csrfToken|sessionId/);
   const { saveIntention } = await import(require('node:url').pathToFileURL(envelopePath).href);

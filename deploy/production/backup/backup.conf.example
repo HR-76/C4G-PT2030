@@ -1,0 +1,11 @@
+# Copy to /srv/c4g-production/backup/backup.conf (600, root). Loaded by the systemd units; no secrets here.
+# Plain NAME=value lines, no quotes: systemd and the scripts read the values as written.
+C4G_BACKUP_NAME=c4g-production
+C4G_BACKUP_ROOT=/srv/c4g-production
+# container:user of each PostgreSQL. The Keycloak database and its user are both named c4g_keycloak.
+C4G_BACKUP_SOURCES=c4g-production-postgres-db-1:postgres c4g-production-keycloak-keycloak-db-1:c4g_keycloak
+# Application image by digest (the same value as C4G_PRODUCTION_IMAGE of the installed release). Empty stops the run.
+C4G_BACKUP_IMAGE=
+# Throwaway server of the restore test: the PostgreSQL 18 image by digest (same as C4G_PRODUCTION_POSTGRES_IMAGE).
+# Empty falls back to the postgres:18 tag.
+C4G_BACKUP_RESTORE_IMAGE=
