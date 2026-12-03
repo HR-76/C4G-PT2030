@@ -43,7 +43,7 @@ services:
       - /srv/c4g-production/config/${C4G_PRODUCTION_CONFIG:?configuration id required}/member-http.json:/run/private/members/http.json:ro
       - /srv/c4g-production/config/${C4G_PRODUCTION_CONFIG:?configuration id required}/member-worker.json:/run/private/members/worker.json:ro
     read_only: true
-    tmpfs: [/tmp:size=128m,mode=1777]
+    tmpfs: ["/tmp:size=128m,mode=1777"]
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
     mem_limit: 1g
@@ -93,7 +93,7 @@ services:
       - /srv/c4g-production/config/${C4G_PRODUCTION_CONFIG:?configuration id required}/bootstrap-output:/run/output:rw
     networks: [data, identity]
     read_only: true
-    tmpfs: [/tmp:size=64m,mode=1777]
+    tmpfs: ["/tmp:size=64m,mode=1777"]
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
     mem_limit: 512m
@@ -114,7 +114,7 @@ services:
       - /srv/c4g-production/config/${C4G_PRODUCTION_CONFIG:?configuration id required}/central-logins.json:/run/private/central-logins.json:ro
     networks: [data]
     read_only: true
-    tmpfs: [/tmp:size=64m,mode=1777]
+    tmpfs: ["/tmp:size=64m,mode=1777"]
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
     mem_limit: 512m
@@ -132,7 +132,7 @@ services:
     volumes: [/srv/c4g-production/postgres/certs/ca.pem:/certs/ca.pem:ro]
     networks: [data]
     read_only: true
-    tmpfs: [/tmp:size=32m,mode=1777]
+    tmpfs: ["/tmp:size=32m,mode=1777"]
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
     mem_limit: 128m
@@ -151,7 +151,7 @@ services:
     volumes: [/srv/c4g-production/postgres/certs/ca.pem:/certs/ca.pem:ro]
     networks: [data]
     read_only: true
-    tmpfs: [/tmp:size=32m,mode=1777]
+    tmpfs: ["/tmp:size=32m,mode=1777"]
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
     mem_limit: 256m

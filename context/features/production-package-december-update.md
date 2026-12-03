@@ -77,3 +77,12 @@ Por decidir: a produção usa o bucket de documentos com uma pasta própria (com
 
 - Fase C: bucket e credenciais R2 das cópias de produção (próprios, separados dos do staging) e onde fica a base do Keycloak de produção.
 - Fase D: a retenção do chat é condição de entrada do teste com a C4G, ou pode entrar depois? Os prazos de retenção vão constar da política de privacidade.
+
+## Fase E — resultados do ensaio na VPS (03/12/2026)
+
+Dois defeitos reais encontrados pela primeira execução com Docker, ambos corrigidos com regressão:
+
+1. O executor passava a imagem candidata ao `FROM` como `sha256:<id>`; o BuildKit lê isso como um repositório do Docker Hub. Passa a usar uma etiqueta local temporária.
+2. `tmpfs: [/tmp:size=64m,mode=1777]` é, em YAML, uma lista de dois elementos; o Docker recusa `mode=1777` como caminho. Afetava o ensaio e **todos os serviços da aplicação no compose de produção** (API, bootstrap, migrate, retention, billing-mail): nenhum arrancaria. As entradas passam a ir entre aspas.
+
+Até este ponto o ensaio provou: configuração do compose, preparação dos volumes e arranque do PostgreSQL 18.6. O instalador ainda não correu.

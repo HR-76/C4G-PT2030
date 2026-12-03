@@ -190,3 +190,16 @@ test('unfilled password sample is refused by the real installer before any mutat
  await assert.rejects(installer.install({async query(sql){queries++;assert.equal(sql,'SELECT current_database() AS name');return {rows:[{name:'c4g_central_production'}]};}},{expectedDatabase:'c4g_central_production',apply:true,passwords}),/PRIVATE_CREDENTIALS_REQUIRED/);
  assert.equal(queries,1);
 });
+
+test('every tmpfs entry is one absolute mount with its options (a bare YAML list splits at the comma)',()=>{
+ // Measured on the VPS on 03/12/2026: [/tmp:size=64m,mode=1777] is two list items and Docker refuses "mode=1777" as a path.
+ const yaml=require('../backend/node_modules/yaml');let seen=0;
+ for(const file of ['deploy/production/compose.yaml','deploy/production/compose.bootstrap.yaml','deploy/rehearsal/production/compose.yaml',
+  'deploy/production/infrastructure/postgres.compose.yaml','deploy/production/infrastructure/keycloak.compose.yaml']){
+  for(const [name,service] of Object.entries(yaml.parse(fs.readFileSync(path.join(root,file),'utf8')).services)){
+   for(const entry of service.tmpfs||[]){seen++;assert.match(entry,/^\/[a-z/]+:size=\d+m,mode=1777$/,`${file} ${name}`);}
+   assert.ok((service.tmpfs||[]).length<=1,`${file} ${name}`);
+  }
+ }
+ assert.equal(seen,7);
+});
