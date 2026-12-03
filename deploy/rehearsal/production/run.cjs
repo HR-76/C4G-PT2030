@@ -60,9 +60,16 @@ async function execute(images,{mode='full',command=execFileSync,environment=proc
   if(docker([...args,'--filter','label=com.docker.compose.project='+project]))fail('REHEARSAL_PROJECT_COLLISION_'+kind.toUpperCase());
  }
  ensurePrivateWorkspace(directory);
- const gateTag='c4g-rehearsal-gate:'+id;
- fs.writeFileSync(path.join(directory,'intent.json'),JSON.stringify({...prepared,project,context,gateTag},null,2),{flag:'wx',mode:0o600});
- docker(['build','--builder','default','--network','none','--build-arg','CANDIDATE_IMAGE='+images.applicationImage,'--file',path.join(__dirname,'Gate.Dockerfile'),'--tag',gateTag,path.join(root,'test/integration/production-bootstrap')],{timeout:300000});
+ const gateTag='c4g-rehearsal-gate:'+id,candidateTag='c4g-rehearsal-candidate:'+id;
+ fs.writeFileSync(path.join(directory,'intent.json'),JSON.stringify({...prepared,project,context,gateTag,candidateTag},null,2),{flag:'wx',mode:0o600});
+ // BuildKit resolves a bare sha256:<id> in FROM as docker.io/library/sha256 and tries the registry. The verified
+ // candidate is given a local tag owned by this run, used as the base and removed again; the image itself is untouched.
+ try{
+  docker(['tag',images.applicationImage,candidateTag]);
+  if(docker(['image','inspect',candidateTag,'--format','{{.Id}}'])!==docker(['image','inspect',images.applicationImage,'--format','{{.Id}}']))fail('REHEARSAL_GATE_BUILD_FAILED');
+  docker(['build','--builder','default','--network','none','--build-arg','CANDIDATE_IMAGE='+candidateTag,'--file',path.join(__dirname,'Gate.Dockerfile'),'--tag',gateTag,path.join(root,'test/integration/production-bootstrap')],{timeout:300000});
+ }catch{fail('REHEARSAL_GATE_BUILD_FAILED');}
+ finally{try{docker(['image','rm',candidateTag]);}catch{/* the tag may not exist; nothing else is removed */}}
  const gateImage=docker(['image','inspect',gateTag,'--format','{{.Id}}']);
  const env={...environment,C4G_REHEARSAL_PROJECT:project,C4G_REHEARSAL_GATE_IMAGE:gateImage,C4G_REHEARSAL_POSTGRES_IMAGE:images.postgresImage,C4G_REHEARSAL_MODE:mode};
  const args=['compose','--project-name',project,'--file',path.join(__dirname,'compose.yaml'),'--profile','rehearsal'];

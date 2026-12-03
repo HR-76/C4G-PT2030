@@ -58,7 +58,7 @@ test('container evidence export drops private and unrecognized receipt fields',(
  assert.throws(()=>safe({total:1,checks:[{name:'failed',pass:false}]}),/EVIDENCE_INVALID/);
 });
 
-function fakeDocker({failGate=false,remote=false,remoteBuilder=false}={}){
+function fakeDocker({failGate=false,remote=false,remoteBuilder=false,failBuild=false}={}){
  const commands=[];
  const command=(binary,args,options)=>{
   assert.equal(binary,'docker');commands.push({args,env:options.env});
@@ -68,7 +68,9 @@ function fakeDocker({failGate=false,remote=false,remoteBuilder=false}={}){
   if(args[0]==='info')return 'linux';
   if(args[0]==='image'&&args[1]==='inspect')return args.at(-1).includes('Labels')?images.revision:'sha256:'+'d'.repeat(64);
   if(args[0]==='ps'||args[1]==='ls')return '';
-  if(args[0]==='build')return 'built';
+  if(args[0]==='tag')return '';
+  if(args[0]==='image'&&args[1]==='rm')return '';
+  if(args[0]==='build'){if(failBuild)throw Error('raw-private-build-error-canary');return 'built';}
   if(args[0]==='compose'){
    if(args.at(-1)==='gate'&&failGate)throw Error('raw-private-docker-error-canary');
    if(args.at(-1)==='export')return JSON.stringify({postgres:'18',mode:'fresh',total:1,checks:[{name:'fixture',pass:true}],receipt:{installed:true}});
@@ -108,6 +110,16 @@ test('isolated executor uses one owned project and cleans only its declared volu
   assert.ok(fake.commands.filter(({args})=>args[0]!=='context').every(({args})=>args[0]==='--context'&&args[1]==='desktop-linux'));
   const build=fake.commands.find(({args})=>args.includes('build')).args;
   assert.equal(build[build.indexOf('--builder')+1],'default');
+  // BuildKit reads a bare sha256:<id> in FROM as docker.io/library/sha256 (measured on the VPS, 03/12/2026):
+  // the base is passed by a local tag the executor creates for the verified image and removes afterwards.
+  const plain=fake.commands.map(({args})=>args[0]==='--context'?args.slice(2):args);
+  const base=build[build.indexOf('--build-arg')+1];
+  assert.match(base,/^CANDIDATE_IMAGE=c4g-rehearsal-candidate:[a-f0-9]{32}$/);
+  const candidateTag=base.slice('CANDIDATE_IMAGE='.length);
+  const tagged=plain.findIndex(args=>args[0]==='tag'),built=plain.findIndex(args=>args[0]==='build'),untagged=plain.findIndex(args=>args[0]==='image'&&args[1]==='rm');
+  assert.deepEqual(plain[tagged],['tag',images.applicationImage,candidateTag]);
+  assert.deepEqual(plain[untagged],['image','rm',candidateTag]);
+  assert.ok(tagged<built&&built<untagged);
   assert.ok(calls.every(({args})=>args[args.indexOf('--project-name')+1]===receipt.project));
   assert.ok(calls.some(({args})=>args.includes('down')&&args.includes('--volumes')));
   assert.ok(fake.commands.every(({args})=>!args.includes('prune')&&!args.includes('--remove-orphans')));
@@ -115,6 +127,19 @@ test('isolated executor uses one owned project and cleans only its declared volu
   const recorded=JSON.parse(fs.readFileSync(path.join(receipt.evidenceDirectory,'execution.json'),'utf8'));
   assert.equal(recorded.context,'desktop-linux');assert.match(recorded.gateTag,/^c4g-rehearsal-gate:[a-f0-9]{32}$/);assert.equal(recorded.gateImage,'sha256:'+'d'.repeat(64));
  }finally{removeOwnedWorkspace(receipt.evidenceDirectory);}
+});
+test('a failed gate image build is named, removes the temporary tag and starts nothing',async()=>{
+ const fake=fakeDocker({failBuild:true});
+ await assert.rejects(runner.execute(images,{mode:'fresh',command:fake.command,environment:{}}),error=>{
+  assert.equal(error.code,'REHEARSAL_GATE_BUILD_FAILED');assert.equal(error.message,'REHEARSAL_GATE_BUILD_FAILED');return true;
+ });
+ const plain=fake.commands.map(({args})=>args[0]==='--context'?args.slice(2):args);
+ assert.ok(plain.some(args=>args[0]==='image'&&args[1]==='rm'&&/^c4g-rehearsal-candidate:/.test(args[2])));
+ assert.equal(plain.some(args=>args[0]==='compose'),false);
+ for(const name of fs.existsSync(path.join(root,'.tmp'))?fs.readdirSync(path.join(root,'.tmp')):[]){
+  const directory=path.join(root,'.tmp',name);
+  if(/^production-rehearsal-[a-f0-9]{32}$/.test(name)&&fs.existsSync(path.join(directory,'intent.json'))&&!fs.existsSync(path.join(directory,'execution.json'))&&JSON.parse(fs.readFileSync(path.join(directory,'intent.json'),'utf8')).revision===images.revision)removeOwnedWorkspace(directory);
+ }
 });
 test('failed gate still cleans its owned project and never exposes a raw Docker error',async()=>{
  const fake=fakeDocker({failGate:true});let receipt;
